@@ -11,15 +11,15 @@ const app = http.createServer((req, res) => {
 const io = new Server(app);
 
 const players = new Map(), banned = new Set();
-const set = { rounds: 3, time: 60, pass: 3, penalty: 1 };
-let phase = 'lobby', turn = null, score, turnNo, rot, timer, deck = [], cardId = 0;
+const set = { rounds: 3, time: 60, pass: 3, penalty: 1, next: 1 };
+let phase = 'lobby', turn = null, score, turnNo, rot, timer, cardId = 0;
 
 const team = t => [...players.values()].filter(p => p.team === t && p.on);
 const ready = () => team('pink').length >= 2 && team('blue').length >= 2;
 
 function draw() {
-  if (!deck.length) deck = [...WORDS].sort(() => Math.random() - 0.5);
-  const [word, list] = deck.pop().split('|');
+  const [word, list] = WORDS[set.next - 1].split('|');
+  set.next = set.next % WORDS.length + 1;
   return { id: ++cardId, word, list: list.split(','), open: [] };
 }
 function prep() {
@@ -96,7 +96,7 @@ io.on('connection', socket => {
         io.to(target.sid).emit('kicked'); repair();
       }
       if (type === 'set' && phase === 'lobby' && v) {
-        const limits = { rounds: [1, 20], time: [20, 300], pass: [0, 20], penalty: [0, 5] };
+        const limits = { rounds: [1, 20], time: [20, 300], pass: [0, 20], penalty: [0, 5], next: [1, WORDS.length] };
         for (const [k, [a, b]] of Object.entries(limits))
           if (Number.isInteger(v[k])) set[k] = Math.min(b, Math.max(a, v[k]));
       }

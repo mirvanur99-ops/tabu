@@ -40,6 +40,7 @@ label{display:inline-block;margin:4px}label input{width:80px}
     <label>Süre (sn) <input type="number" id="time"></label>
     <label>Pas hakkı <input type="number" id="pass_"></label>
     <label>Tabu cezası <input type="number" id="penalty"></label>
+    <label>Sıradaki kelime no <input type="number" id="next"></label>
     <div><button data-a="begin">Oyunu başlat</button><button data-a="skip">Turu atla</button><button data-a="reset">Lobiye dön</button></div>
   </section>
   <div class="two" id="teams"></div>
@@ -78,7 +79,7 @@ document.onclick = e => {
   if (['correct', 'taboo', 'pass', 'open'].includes(a)) socket.emit('act', a, { card: S.card.id, i: +b.dataset.v });
   else if (a !== 'kick' || confirm('Bu kişi lobiden atılsın mı?')) socket.emit('act', a, b.dataset.v);
 };
-const fields = { rounds: 'rounds', time: 'time', pass: 'pass_', penalty: 'penalty' };
+const fields = { rounds: 'rounds', time: 'time', pass: 'pass_', penalty: 'penalty', next: 'next' };
 for (const [k, id] of Object.entries(fields)) $(id).onchange = () => socket.emit('act', 'set', { [k]: parseInt($(id).value) });
 
 const btn = (a, text, v = '', off) => `<button data-a="${a}" data-v="${v}" ${off ? 'disabled' : ''}>${text}</button>`;
