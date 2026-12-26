@@ -48,7 +48,7 @@ function view(p) {
     if (phase === 'turn') {
       const c = turn.card;
       // Gizlilik burada: yetkisiz oyuncuya kelime hiç gönderilmez
-      s.card = role ? c : { id: c.id, open: c.open.map(i => c.list[i]) };
+      s.card = role || p.team !== turn.team ? c : { id: c.id, open: c.open.map(i => c.list[i]) };
     }
   }
   return s;

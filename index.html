@@ -104,13 +104,14 @@ socket.on('state', s => {
   else {
     h = `<p>Tur ${Math.floor(s.turnNo / 2) + 1}/${s.set.rounds}, sıra ${names[t.team]} takımda<br>🎤 Anlatıcı: <b>${esc(t.narrator)}</b> &nbsp; 👀 Gözetmen: <b>${esc(t.watcher)}</b></p><div class="big" id="clock"></div>`;
     if (s.phase === 'ready') h += t.role === 'narrator' ? btn('go', 'Turumu başlat') : '<p>Anlatıcının başlatması bekleniyor…</p>';
-    else if (t.role) {
+    else if (s.card.word) {
       const c = s.card;
       h += `<div class="box ${t.team}"><div class="big">${esc(c.word)}</div>${c.list.map((w, i) => {
         const open = c.open.includes(i);
         const mark = t.role === 'narrator' ? `<button class="mini" data-a="open" data-v="${i}" ${open ? 'disabled' : ''}>${open ? '🔓' : '🔒'}</button>` : (open ? '🔓' : '🔒');
         return `<div class="p">${esc(w)} ${mark}</div>`;
-      }).join('')}</div>${btn('taboo', '🚫 Tabu')}${btn('pass', `⏭️ Pas (${t.pass})`, '', !t.pass)}${btn('correct', '✅ Doğru')}`;
+      }).join('')}</div>`;
+      if (t.role) h += `${btn('taboo', '🚫 Tabu')}${btn('pass', `⏭️ Pas (${t.pass})`, '', !t.pass)}${btn('correct', '✅ Doğru')}`;
     } else if (s.card.open.length) h += `<p>Artık serbest kelimeler</p>${s.card.open.map(w => `<div class="p">🔓 ${esc(w)}</div>`).join('')}`;
     end = Date.now() + t.left;
   }
