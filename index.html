@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Şeker Tabu</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{--pink:#ffd1e3;--blue:#c7e6ff;--ink:#4b3f72}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:'Baloo 2',cursive;color:var(--ink);background:radial-gradient(circle at 15% 10%,var(--pink),transparent 55%),radial-gradient(circle at 85% 90%,var(--blue),transparent 55%),#fff8fc}
+main{max-width:720px;margin:auto;padding:16px;text-align:center}
+h1{font-size:2.6rem;margin:8px}
+.box{background:#fffc;border:3px solid #fff;border-radius:28px;padding:16px;margin:12px 0;box-shadow:0 8px 0 #e7d6f5}
+input,button{font:inherit;color:inherit;border-radius:99px;border:2px solid #d9c6ef;padding:8px 16px;margin:4px;background:#fff}
+button{cursor:pointer;font-weight:800;box-shadow:0 4px 0 #d9c6ef}
+button:active{transform:translateY(3px);box-shadow:none}
+button:disabled{opacity:.4}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pink{background:var(--pink)}.blue{background:var(--blue)}
+.p{background:#fff;border-radius:16px;padding:4px 8px;margin:6px 0;overflow-wrap:anywhere}
+.p button,.mini{font-size:.8rem;padding:2px 10px}
+.big{font-size:2.4rem;font-weight:800}
+label{display:inline-block;margin:4px}label input{width:80px}
+[hidden]{display:none!important}
+</style>
+<main>
+<h1>🎀 Şeker Tabu 🫧</h1>
+<section id="login" class="box">
+  <div id="adm" hidden><input id="user" placeholder="Kullanıcı adı"><input id="pass" type="password" placeholder="Şifre"></div>
+  <input id="name" placeholder="Takma adın" maxlength="16">
+  <button id="enter">Lobiye gir</button>
+  <p id="err"></p>
+</section>
+<div id="game" hidden>
+  <div class="two"><div class="box pink">Pembe<div class="big" id="sp">0</div></div><div class="box blue">Mavi<div class="big" id="sb">0</div></div></div>
+  <section id="play" class="box"></section>
+  <section id="host" class="box" hidden>
+    <h2>Lobi sahibi paneli</h2>
+    <label>Tur sayısı <input type="number" id="rounds"></label>
+    <label>Süre (sn) <input type="number" id="time"></label>
+    <label>Pas hakkı <input type="number" id="pass_"></label>
+    <label>Tabu cezası <input type="number" id="penalty"></label>
+    <div><button data-a="begin">Oyunu başlat</button><button data-a="skip">Turu atla</button><button data-a="reset">Lobiye dön</button></div>
+  </section>
+  <div class="two" id="teams"></div>
+  <button id="link">Davet linkini kopyala</button>
+</div>
+</main>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const $ = id => document.getElementById(id), socket = io();
+const isAdmin = location.pathname === '/yonetici';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const names = { pink: 'Pembe', blue: 'Mavi' };
+let S, end, creds;
+const token = sessionStorage.tk || (sessionStorage.tk = Math.random().toString(36).slice(2) + Date.now().toString(36));
+$('adm').hidden = !isAdmin;
+
+function join() {
+  socket.emit('join', creds, err => {
+    $('err').textContent = err || '';
+    $('login').hidden = !err; $('game').hidden = !!err;
+  });
+}
+$('enter').onclick = () => {
+  if (isAdmin && !$('user').value) return $('err').textContent = 'Kullanıcı adını yaz.';
+  creds = { token, name: $('name').value, user: isAdmin ? $('user').value : '', pass: $('pass').value };
+  join();
+};
+socket.on('connect', () => creds && join());
+socket.on('kicked', () => { creds = null; $('game').hidden = true; $('login').hidden = false; $('err').textContent = 'Lobiden çıkarıldın.'; });
+$('link').onclick = () => navigator.clipboard?.writeText(location.origin).then(() => $('link').textContent = 'Kopyalandı 💗');
+
+document.onclick = e => {
+  const b = e.target.closest('[data-a]');
+  if (!b) return;
+  const a = b.dataset.a;
+  if (['correct', 'taboo', 'pass', 'open'].includes(a)) socket.emit('act', a, { card: S.card.id, i: +b.dataset.v });
+  else if (a !== 'kick' || confirm('Bu kişi lobiden atılsın mı?')) socket.emit('act', a, b.dataset.v);
+};
+const fields = { rounds: 'rounds', time: 'time', pass: 'pass_', penalty: 'penalty' };
+for (const [k, id] of Object.entries(fields)) $(id).onchange = () => socket.emit('act', 'set', { [k]: parseInt($(id).value) });
+
+const btn = (a, text, v = '', off) => `<button data-a="${a}" data-v="${v}" ${off ? 'disabled' : ''}>${text}</button>`;
+
+socket.on('state', s => {
+  S = s;
+  const host = s.me.host, lobby = s.phase === 'lobby', t = s.turn;
+  $('sp').textContent = s.score?.pink ?? 0;
+  $('sb').textContent = s.score?.blue ?? 0;
+  $('host').hidden = !host;
+  for (const [k, id] of Object.entries(fields)) {
+    if (document.activeElement !== $(id)) $(id).value = s.set[k];
+    $(id).disabled = !lobby;
+  }
+  document.querySelector('[data-a=begin]').disabled = !lobby || ['pink', 'blue'].some(c => s.players.filter(p => p.team === c && p.on).length < 2);
+
+  let h = '';
+  if (lobby) h = `<h2>Lobide ${s.players.length}/30 kişi</h2><p>Her takımda en az 2 kişi olunca oyun başlayabilir.</p>${btn('team', 'Takım değiştir', s.me.team === 'pink' ? 'blue' : 'pink')}<p>${s.set.rounds} tur, ${s.set.time} sn, ${s.set.pass} pas</p>`;
+  else if (s.phase === 'over') {
+    const { pink, blue } = s.score;
+    h = `<div class="big">${pink === blue ? 'Berabere 🤝' : (pink > blue ? 'Pembe' : 'Mavi') + ' takım kazandı 🎉'}</div>`;
+  } else if (!t) h = 'Takımlardan birinde oyuncu kalmadı. Lobi sahibi turu atlayabilir.';
+  else {
+    h = `<p>Tur ${Math.floor(s.turnNo / 2) + 1}/${s.set.rounds}, sıra ${names[t.team]} takımda<br>🎤 Anlatıcı: <b>${esc(t.narrator)}</b> &nbsp; 👀 Gözetmen: <b>${esc(t.watcher)}</b></p><div class="big" id="clock"></div>`;
+    if (s.phase === 'ready') h += t.role === 'narrator' ? btn('go', 'Turumu başlat') : '<p>Anlatıcının başlatması bekleniyor…</p>';
+    else if (t.role) {
+      const c = s.card;
+      h += `<div class="box ${t.team}"><div class="big">${esc(c.word)}</div>${c.list.map((w, i) => {
+        const open = c.open.includes(i);
+        const mark = t.role === 'narrator' ? `<button class="mini" data-a="open" data-v="${i}" ${open ? 'disabled' : ''}>${open ? '🔓' : '🔒'}</button>` : (open ? '🔓' : '🔒');
+        return `<div class="p">${esc(w)} ${mark}</div>`;
+      }).join('')}</div>${btn('taboo', '🚫 Tabu')}${btn('pass', `⏭️ Pas (${t.pass})`, '', !t.pass)}${btn('correct', '✅ Doğru')}`;
+    } else if (s.card.open.length) h += `<p>Artık serbest kelimeler</p>${s.card.open.map(w => `<div class="p">🔓 ${esc(w)}</div>`).join('')}`;
+    end = Date.now() + t.left;
+  }
+  $('play').innerHTML = h;
+  tick();
+
+  $('teams').innerHTML = ['pink', 'blue'].map(c => `<div class="box ${c}"><b>${names[c]} takım</b>${s.players.filter(p => p.team === c).map(p =>
+    `<div class="p">${p.host ? '👑 ' : ''}${esc(p.name)}${p.on ? '' : ' 💤'}${host ? `<br>${btn('move', '🔁 Taşı', p.id)}${p.host ? '' : btn('kick', '✖ At', p.id)}` : ''}</div>`).join('')}</div>`).join('');
+});
+function tick() {
+  if ($('clock')) $('clock').textContent = '⏰ ' + Math.max(0, Math.ceil((S.phase === 'turn' ? end - Date.now() : S.turn.left) / 1000));
+}
+setInterval(tick, 250);
+</script>
+</html>
