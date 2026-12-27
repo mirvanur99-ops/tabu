@@ -18,8 +18,8 @@ const team = t => [...players.values()].filter(p => p.team === t && p.on);
 const ready = () => team('pink').length >= 2 && team('blue').length >= 2;
 
 function draw() {
-  const [word, list] = WORDS[set.next - 1].split('|');
-  set.next = set.next % WORDS.length + 1;
+  if (set.next > WORDS.length) return null;
+  const [word, list] = WORDS[set.next++ - 1].split('|');
   return { id: ++cardId, word, list: list.split(','), open: [] };
 }
 function prep() {
@@ -38,7 +38,7 @@ function prep() {
 function next() { if (turn) rot[turn.team]++; turnNo++; prep(); send(); }
 
 function view(p) {
-  const s = { phase, set, score, turnNo, me: { team: p.team, host: p.host },
+  const s = { phase, set, words: WORDS.length, score, turnNo, me: { team: p.team, host: p.host },
     players: [...players.values()].map(x => ({ id: x.id, name: x.name, team: x.team, host: x.host, on: x.on })) };
   if (turn) {
     const role = p.token === turn.narrator ? 'narrator' : p.token === turn.watcher ? 'watcher' : null;
@@ -96,11 +96,11 @@ io.on('connection', socket => {
         io.to(target.sid).emit('kicked'); repair();
       }
       if (type === 'set' && phase === 'lobby' && v) {
-        const limits = { rounds: [1, 20], time: [20, 300], pass: [0, 20], penalty: [0, 5], next: [1, WORDS.length] };
+        const limits = { rounds: [1, 20], time: [20, 300], pass: [0, 20], penalty: [0, 5], next: [1, WORDS.length + 1] };
         for (const [k, [a, b]] of Object.entries(limits))
           if (Number.isInteger(v[k])) set[k] = Math.min(b, Math.max(a, v[k]));
       }
-      if (type === 'begin' && phase === 'lobby' && ready()) {
+      if (type === 'begin' && phase === 'lobby' && ready() && set.next <= WORDS.length) {
         score = { pink: 0, blue: 0 }; rot = { pink: 0, blue: 0 }; turnNo = 0; prep();
       }
       if (type === 'skip' && (phase === 'ready' || phase === 'turn')) return next();
@@ -120,6 +120,7 @@ io.on('connection', socket => {
       else if (type === 'open' && narrator && turn.card.list[v.i] && !turn.card.open.includes(v.i))
         turn.card.open.push(v.i);
     }
+    if (phase === 'turn' && !turn.card) { clearTimeout(timer); phase = 'over'; turn = null; }
     send();
   });
 
